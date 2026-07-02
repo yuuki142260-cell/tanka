@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>短歌の庭</title>
+<style>
+  /* ============================================================
+     短歌の庭 v3 — よるの街を歩いて、歌をひろう。自販機では買う。
+     ============================================================ */
+  :root{
+    --sky-top:   #0a0d1d;
+    --ink:       #2b2a33;
+    --paper:     #f3ecdb;
+    --paper-dim: #d8d0bd;
+    --warm:      #ffc47a;
+    --rust:      #b3654f;
+    --coin:      #e8c96a;
+    --serif: "Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","MS PMincho",serif;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; overflow:hidden; background:var(--sky-top); }
+  body{
+    font-family:var(--serif);
+    color:var(--paper);
+    -webkit-font-smoothing:antialiased;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+
+  #scene{ position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+  /* ---- ワールド ---- */
+  #world{ position:fixed; inset:0; will-change:transform; pointer-events:none; }
+  .spot{ position:absolute; bottom:19.5%; transform:translateX(-50%); }
+  .spot svg{ display:block; }
+
+  .fixture .glow{ opacity:.5; transition:opacity 1.2s ease; }
+  .fixture .light{ animation:flicker 5s ease-in-out infinite; }
+  .spot.near .fixture .glow{ opacity:1; }
+  @keyframes flicker{ 0%,100%{opacity:.85} 40%{opacity:1} 62%{opacity:.74} 81%{opacity:.95} }
+
+  /* 短冊 */
+  .tanzaku{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%) translateY(26px);
+    opacity:0;
+    transition:opacity 1.4s ease, transform 1.4s cubic-bezier(.22,.9,.3,1);
+    background:linear-gradient(178deg, var(--paper) 0%, #e9e1cc 78%, var(--paper-dim) 100%);
+    color:var(--ink);
+    writing-mode:vertical-rl;
+    text-orientation:upright;
+    font-size:16.5px;
+    line-height:2.05;
+    letter-spacing:.13em;
+    height:clamp(230px, calc(80.5vh - 330px), 345px);
+    padding:26px 20px 22px;
+    border-radius:2px;
+    box-shadow:0 6px 30px rgba(0,0,0,.55), 0 0 60px rgba(255,196,122,.12);
+    pointer-events:none;
+  }
+  .spot.lamp .tanzaku{ bottom:235px; }
+  .spot.vend .tanzaku{
+    bottom:175px;
+    background:linear-gradient(178deg, #2c2a34 0%, #232129 78%, #1d1c24 100%);
+    color:#e9e1cc;
+    box-shadow:0 6px 30px rgba(0,0,0,.6), 0 0 60px rgba(224,163,200,.14);
+  }
+  .spot.vend .tanzaku::before{ border-color:rgba(233,225,204,.4); }
+  .spot.vend .tanzaku .no{ color:rgba(233,225,204,.5); }
+  .tanzaku::before{
+    content:"";
+    position:absolute; top:9px; left:50%;
+    width:7px; height:7px; border-radius:50%;
+    border:1.5px solid rgba(43,42,51,.45);
+    transform:translateX(-50%);
+  }
+  .tanzaku .no{
+    display:block;
+    font-size:11px;
+    letter-spacing:.3em;
+    color:rgba(43,42,51,.5);
+    margin-left:14px;
+  }
+  .spot.lamp.near .tanzaku,
+  .spot.vend.near.sold .tanzaku{
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+    animation:sway 7s ease-in-out infinite;
+  }
+  @keyframes sway{ 0%,100%{rotate:.5deg} 50%{rotate:-.5deg} }
+
+  /* ---- 自販機の購入UI ---- */
+  .buybtn{
+    position:absolute;
+    left:50%; bottom:-46px;
+    transform:translateX(-50%);
+    writing-mode:horizontal-tb;
+    pointer-events:auto;
+    font-family:var(--serif);
+    font-size:12.5px;
+    letter-spacing:.16em;
+    color:rgba(243,236,219,.9);
+    background:rgba(10,13,29,.65);
+    border:1px solid rgba(232,201,106,.45);
+    border-radius:999px;
+    padding:7px 15px 7px 17px;
+    cursor:pointer;
+    opacity:0;
+    transition:opacity .8s ease, border-color .3s, background .3s;
+    white-space:nowrap;
+  }
+  .buybtn:hover{ background:rgba(24,32,60,.8); }
+  .buybtn:disabled{ border-color:rgba(243,236,219,.18); color:rgba(243,236,219,.4); cursor:default; }
+  .spot.vend.near .buybtn{ opacity:1; }
+
+  /* 出てくる缶(歌の缶) */
+  .can{
+    position:absolute;
+    left:26px; bottom:38px;
+    width:20px; height:13px;
+    border-radius:4px;
+    opacity:0;
+    box-shadow:0 1px 4px rgba(0,0,0,.5);
+  }
+  .can.drop{ animation:candrop .55s cubic-bezier(.3,1.7,.6,1) forwards; }
+  @keyframes candrop{
+    0%{ transform:translateY(-30px); opacity:0; }
+    45%{ opacity:1; }
+    100%{ transform:translateY(0); opacity:1; }
+  }
+  .can.fade{ transition:opacity .9s ease; opacity:0 !important; }
+
+  /* ---- 道に落ちてる小銭 ---- */
+  .coin{
+    position:absolute;
+    bottom:19%;
+    transform:translateX(-50%);
+    width:17px; height:17px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #f4df9a, var(--coin) 55%, #a8862f);
+    color:#6b5518;
+    font-size:10px;
+    line-height:17px;
+    text-align:center;
+    box-shadow:0 0 10px rgba(232,201,106,.35);
+    animation:glint 2.8s ease-in-out infinite;
+  }
+  @keyframes glint{
+    0%,100%{ box-shadow:0 0 6px rgba(232,201,106,.25); }
+    50%{ box-shadow:0 0 14px rgba(232,201,106,.6); }
+  }
+  .coin.got{
+    transition:transform .5s ease, opacity .5s ease;
+    transform:translateX(-50%) translateY(-34px) scale(1.25);
+    opacity:0;
+  }
+
+  /* ---- キャラクター(夜のさんぽ猫) ---- */
+  #charWrap{ position:absolute; bottom:19.5%; left:0; will-change:transform; }
+  #chara{ display:block; }
+  #charFlip{ transition:transform .18s ease; transform-origin:50% 50%; }
+  #chara *{ transform-box:fill-box; }
+  #scarfTail{ transform-origin:right center; animation:scarf 2.6s ease-in-out infinite; }
+  @keyframes scarf{ 0%,100%{ transform:rotate(2deg) } 50%{ transform:rotate(-8deg) } }
+  #tail{ transform-origin:right bottom; animation:tailsway 3.4s ease-in-out infinite; }
+  @keyframes tailsway{ 0%,100%{ transform:rotate(4deg) } 50%{ transform:rotate(-7deg) } }
+  #legNF,#legNB,#legFF,#legFB{ transform-origin:center top; }
+
+  .endsign{
+    position:absolute; bottom:22%;
+    transform:translateX(-50%);
+    writing-mode:vertical-rl;
+    text-orientation:upright;
+    font-size:15px;
+    letter-spacing:.34em;
+    line-height:2.6;
+    color:rgba(243,236,219,.75);
+    text-shadow:0 0 18px rgba(154,167,201,.35);
+  }
+
+  #vignette{
+    position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 46%, transparent 55%, rgba(4,6,14,.58) 100%);
+  }
+
+  /* ---- UI ---- */
+  #ui{ position:fixed; inset:0; pointer-events:none; font-size:13px; letter-spacing:.14em; }
+  .btn, .chip{
+    pointer-events:auto;
+    background:rgba(10,13,29,.55);
+    border:1px solid rgba(243,236,219,.22);
+    color:rgba(243,236,219,.85);
+    font-family:var(--serif);
+    font-size:12.5px; letter-spacing:.2em;
+    padding:8px 14px 8px 16px;
+    border-radius:999px;
+    backdrop-filter:blur(4px);
+  }
+  .btn{ cursor:pointer; transition:background .3s, border-color .3s; }
+  .btn:hover{ background:rgba(24,32,60,.75); border-color:rgba(243,236,219,.45); }
+  .btn:focus-visible{ outline:2px solid var(--warm); outline-offset:2px; }
+  .chip{ border-color:rgba(232,201,106,.4); color:var(--coin); }
+  #topbar{
+    position:absolute; top:16px; left:16px; right:16px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  #topbar .left{ display:flex; gap:8px; }
+  #hint{
+    position:absolute; bottom:22px; left:50%; transform:translateX(-50%);
+    color:rgba(243,236,219,.5);
+    letter-spacing:.24em;
+    font-size:12px;
+    transition:opacity 1.5s ease;
+    white-space:nowrap;
+  }
+  #hint.gone{ opacity:0; }
+
+  /* ---- 入口 ---- */
+  #intro{
+    position:fixed; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:26px;
+    background:rgba(6,8,18,.74);
+    backdrop-filter:blur(6px);
+    transition:opacity 1.6s ease;
+  }
+  #intro.gone{ opacity:0; pointer-events:none; }
+  #intro h1{
+    writing-mode:vertical-rl;
+    text-orientation:upright;
+    font-weight:500;
+    font-size:clamp(34px, 6vh, 52px);
+    letter-spacing:.5em;
+    color:var(--paper);
+    text-shadow:0 0 40px rgba(255,196,122,.25);
+  }
+  #intro p{
+    font-size:13.5px; letter-spacing:.28em;
+    color:rgba(243,236,219,.65);
+    text-align:center; line-height:2.4;
+  }
+  #intro .btn{ font-size:14px; padding:11px 26px 11px 30px; }
+
+  /* ---- うたの帳 ---- */
+  #book{
+    position:fixed; inset:0; z-index:30;
+    display:none; flex-direction:column;
+    background:rgba(6,8,18,.9);
+    backdrop-filter:blur(8px);
+  }
+  #book.open{ display:flex; }
+  #book header{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:20px 22px 10px;
+    letter-spacing:.3em; font-size:14px;
+    color:rgba(243,236,219,.8);
+  }
+  #shelf{
+    flex:1;
+    display:flex; align-items:center; gap:22px;
+    overflow-x:auto; overflow-y:hidden;
+    padding:20px 36px 40px;
+    -webkit-overflow-scrolling:touch;
+  }
+  #shelf::-webkit-scrollbar{ height:6px; }
+  #shelf::-webkit-scrollbar-thumb{ background:rgba(243,236,219,.2); border-radius:3px; }
+  .strip{
+    flex:0 0 auto;
+    writing-mode:vertical-rl;
+    text-orientation:upright;
+    height:min(410px, 62vh);
+    padding:24px 18px 20px;
+    font-size:15.5px; line-height:2.05; letter-spacing:.13em;
+    background:linear-gradient(178deg, var(--paper), var(--paper-dim));
+    color:var(--ink);
+    border-radius:2px;
+    box-shadow:0 8px 26px rgba(0,0,0,.45);
+  }
+  .strip .no{
+    display:block; font-size:11px; letter-spacing:.3em;
+    color:rgba(43,42,51,.5); margin-left:12px;
+  }
+  .strip.bought{
+    background:linear-gradient(178deg, #2c2a34, #1d1c24);
+    color:#e9e1cc;
+    border-top:3px solid var(--rust);
+  }
+  .strip.bought .no{ color:rgba(233,225,204,.5); }
+  .strip.blank{
+    background:rgba(243,236,219,.05);
+    border:1px dashed rgba(243,236,219,.2);
+    color:rgba(243,236,219,.35);
+    box-shadow:none;
+    display:flex; align-items:center;
+    font-size:14px; letter-spacing:.4em;
+  }
+
+  @media (max-width:600px){
+    .tanzaku{ font-size:14.5px; height:clamp(200px, calc(80.5vh - 300px), 305px); padding:22px 16px 18px; }
+    .spot.lamp .tanzaku{ bottom:205px; }
+    .spot.vend .tanzaku{ bottom:158px; }
+    #hint{ font-size:11px; letter-spacing:.16em; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .spot.lamp.near .tanzaku, .spot.vend.near.sold .tanzaku{ animation:none; }
+    .fixture .light{ animation:none; }
+    #scarfTail, #tail{ animation:none; }
+    .coin{ animation:none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div id="world"></div>
+<div id="vignette"></div>
+
+<div id="ui">
+  <div id="topbar">
+    <div class="left">
+      <button class="btn" id="soundBtn" aria-pressed="false">音 ○</button>
+      <button class="btn" id="bgmBtn" aria-pressed="false">曲 ○</button>
+      <button class="btn" id="homeBtn">入口へ</button>
+      <span class="chip" id="money">¥100</span>
+    </div>
+    <button class="btn" id="bookBtn">うたの帳</button>
+  </div>
+  <div id="hint">← → キー ・ 画面の左右を長押し で 歩く</div>
+</div>
+
+<div id="intro">
+  <h1>短歌の庭</h1>
+  <p>よるの街を歩いて、歌をひろう。<br>自販機は「深夜の部」。すこし毒のある歌を売っている。<br><span id="introCount"></span></p>
+  <button class="btn" id="startBtn">歩きはじめる</button>
+</div>
+
+<div id="book" role="dialog" aria-label="うたの帳">
+  <header>
+    <span id="bookTitle">うたの帳</span>
+    <button class="btn" id="closeBook">とじる</button>
+  </header>
+  <div id="shelf"></div>
+</div>
+
+<script>
+/* ============================================================
+   ★ 短歌データ ★
+   TANKA          … 街灯に灯る歌(通常の部)
+   TANKA_MIDNIGHT … 自販機で売られる歌(深夜の部・毒気あり)
+   どちらも自由に追加・移動できます。
+   ============================================================ */
+const TANKA = [
+  "あっ雨が降りそうと全員が思った空の気持ちはレイニーブルー",
+  "不真面目になった 一限をサボった二限もサボった 今日もただいま",
+  "俺の事わかってくれる友達が1人いればそれでいい なぁジンベイザメの抱き枕",
+  "当駅始発の電車の座席の奪い合いくらいの真面目さを持ってたら楽に生きれるのに",
+  "家の前 鳴くのが下手な ホトトギス そのままの君 肯定したげる",
+  "10年後の僕は学校の守衛さんに止められるくらいの大人になっているだろうか",
+  "すごく長い名前でも後世まで残ってるよパブロ・ピカソ 俺の自己紹介に不可欠",
+  "ワクチンも体の中で頑張ってるんだね その元気をちょいとわけておくれよ",
+  "梅雨の時期ごめんよくせ毛性格がひねくれてしまったばっかりに",
+  "画面越し指先ひとつ愛や憎 君の人生 僕の人生",
+  "酒好きに行って欲しい場所がある 胡瓜しかない休肝barに",
+  "5年ぶりみんな大人になっているわからんわからんあ、初恋の人",
+  "「お母さん御朱印集めしてたよな」神様どうかヤンキーに加護",
+  "テスト前民法刑法それよりも上手く生きれる方法教えて",
+  "アンテナの高さは心の豊かさだ 嫌いの反対も無関心だ",
+  "適当に人の言葉を引用し 「これ好き」で来る いいねの数々",
+  "友人の縮毛矯正した髪はストロンチウムの光を反射す",
+  "頑張れど思い出せないフレーズは世界一周の旅に出てる",
+  "安かろう悪かろうさぞつらかろう耐えれば光は見えるだろうか",
+  "落し物したので遺失届書く単位とかいう名前だった",
+  "さざ波は僕の心の歯ブラシででも奥までは届いてくれない",
+  "私は私あなたはあなたの悩みがありますねと会話している犬",
+  "フルイケヤカワズトビコムミズノオトヨミニクイデショテキザイテキショ",
+  "「夜ご飯こちらに置いておきますよ」原文ママの等しいぬくもり",
+  "「Verb！」って産声あげたから人は全ての動きに名前をつけた",
+  "3、2、1、...ポカン！感性をすっかり忘れて生きやすさを覚えた！",
+  "人生で一番輝く俺を見ろ！手荷物受取所のスーツケース",
+  "紅葉は年に1回頬を染めあなたに見られることで死ねる",
+  "学生証日々のもやもや免許証竹富島の砂に埋めた",
+  "高尚なことを考えている君へ(私へ)後ろを向けばゴミの数々",
+  "自由とは自分で理由を考えて動くことだねかいけつゾロリ",
+  "人生とたき火が燃える三時間過去の話は煙に溶けて",
+  "外見と中身が同じだったならローストビーフは失敗しないね",
+  "目の前の人は君の物語に必要かを考えてみよ",
+  "トートロジートートロジーでは問題ですトートロジーは何回でてきた？",
+  "ブランコはあなたに羽を授けると空へ羽ばたく助走をつける",
+  "もし地球が明日滅ぶとするならばおやつカルパスと酒で祝杯",
+  "最悪の引っ掛け問題に気づいたって子供のままでいてね",
+  "未来に悩む暴走族のエレクトリカルパレードは、アツい",
+  "廃校で冷たいパスタを食べる幽霊とかくれんぼしてたら朝",
+  "形骸化された大谷翔平がよくできてるとピラフを食べる",
+  "全てが上手くいっているんだ たのしい刑法Ⅱはメルカリで売れた",
+  "琴線に触れると心ミ♭表裏一体の音を奏でる",
+  "琴線に触れると奏でる音楽があなたをミ♭の世界へと",
+  "漠然とした不安さんこんにちは定時退社でおかえり下さい",
+  "語られぬ日常がありジャンケンの勝敗がただただ増えてゆく",
+  "米寿まで生きたばあちゃん宗教は人を生かすこともあるんだ",
+  "盗まれた傘から傘質になったと身代金の匿名電話",
+  "幸せはしっとり積もり悲しみはざーざーと降り溶かしていくね",
+  "あなたにはこの詩は届かないけれどあなたの声で流れるチェリボム",
+  "そのうちに大阪も故郷となり通天閣もただのがらくた",
+  "ヒーリングミュージックまだ寝れなくて羊が先に夢を見ていて",
+  "人生は期間限定公開でまだまだまだまだまだまだあります",
+  "ソラニンの歌われない「と」のような仕事がこの世にあるとするなら",
+  "エントロピー密かに集めたガチャガチャをあなたは無駄って言わなかった",
+  "始まりが更新される悪役が持ってる恐竜最強図鑑",
+  "君のためチューニングしたこの笑顔 本当はあまり好きではなくて",
+  "どこからがカレーなのか？どこからが優しいことと言えるだろうか？",
+  "ガラケーでおとこと打つ時15回ボタンを押し続けるような損",
+  "神様のポジショントーク「君たちは色んな奴がいるのがいいね笑」",
+  "友達が親友になるその間に住友不動産ビルが建つ",
+  "小学校一年生から使ってる勉強机は思春期突入",
+  "眉毛サロンのお姉さんは怨嗟を吐きながら僕の眉毛を抜いた",
+  "この世から笑顔が消えることは無い歯医者にいーってされる限りは",
+  "安定が欲しいよどこの市ヶ谷の釣り堀とかにあるかもしれない",
+  "電車内パパが寝る時右側にミニお父さんが同じ姿勢で",
+  "バッハの旋律を夜に聴いたせいですを夜に聴いたせいですこんな心",
+  "僕走れば忘れる走れば忘れる走れば忘れる忘れれるよね？",
+  "不意にぺトリコール思い出して多分正面には太陽",
+  "暖かく過ごして欲しく赤色でカイロに雪だるまを書いた",
+  "二面性理論によると真面目とははみ出す勇気がないとも言える",
+  "芋虫の頃かけられた呪い（まじない）を蝶になっても忘れずにいる",
+  "母親の白髪が生ふるとききたりその魂の純白さを知る",
+  "今日からは営業マンです今吐いたため息さえも売っていきます",
+  "本当の心はなくて人にだけ合わせるだろう レシートいいです",
+  "世俗には興味がなかったばっかりに敗戦処理をさせられ続ける",
+  "この短歌知らないままで生きているA氏は今日も掃除機を売る",
+  "弊社にて使われすぎてる手前味噌そろそろ漬物とかも作れる",
+  "丸からははみ出したくない深夜でも赤信号なら止まってあげる",
+  "玄関に犬犬犬犬犬シールたぶんこのまま剥がすことなく",
+  "大丈夫昨日はカツも食べたんだ 意地悪あの娘が準優勝した",
+  "言い切れる人になりたい神社にて事後報告の絵馬を書きたい",
+  "公民の教科書にある恋愛についてのページが切り取られている",
+  "パプリカを見たとき起こる感情をチェンソーマンに消してもらって",
+  "始業のベルで舞台に立たされて3分で私のくたくた煮が完成",
+  "正しさは宇宙に任せて僕たちは自由意志でキモくなろうよ",
+  "電子から逃れるために脳内で羊水を泳ぐ感覚",
+  "どこに行きたいのかな耳鼻咽喉科の魚、見たい",
+  "風見鶏 台風の時踊ってて いちばん自由だ論理はなくて",
+  "この街に来たことがある端末が拾うまねきねこの電波を",
+  "影法師少し嫌いなあなたとも寒いねという共感があり",
+  "平均を上回りたい欲がありやや恥ずかしい大人だろうな",
+  "犯人は防犯カメラに変顔をする男でしょうか？店長",
+  "終電が過ぎて深夜を埋めてゆく誰かが動かす 鉄のうなりに",
+  "少しずつ気づけばいいよ情熱を持つ人達を妬みながらさ",
+  "母からの認知がなくて猫助と鍋敷きの上に置かれるハチワレ",
+  "祖母が見る(遊☆戯☆王)5D'sの最終回面白かった？十三回忌に、",
+  "Coffeeと書いてあるでしょわたくしにほうじ茶ばかりを注がないで",
+  "まだ覚えています覚えていますよ舞台装置にされたことなど",
+  "オクテット則その過不足を考えて昼過ぎのカフェ •レストラン",
+  "プロアクションリプレイを使わなくたって幸福はゼロサムゲームではない",
+  "偶像の歌姫は魂を動かすことも消すこともできる",
+  "グーグルマップのピンが刺す場所に僕が向かわないその自由さ",
+  "概念として抱きしめてほしい骨格診断とかはどうでもいいから",
+  "努力とは怒を力に変えること講師の怒号 冷たいパスタ",
+  "徳用のカルパスを夜に齧る時売った六法全書が血肉に",
+  "神様がデバッグ漏らしたそれ故に有給休暇で穴を埋めよう",
+  "インビザライン最適化の果て に ぼく は 剥き出しの　歯 で 君 を 肯定する",
+  "でぃすこみゅにーけしょん！ふわふわして頭おかしくなるまで散歩をした日",
+  "雨上がり故郷が映されたと空を反射する水たまりの気持ち",
+  "倍速のShape of youはやめてほしい純喫茶がなくなってしまうから",
+  "ラッパーになりたいんだろう国語とか大事だからさ真面目に受けてよ",
+  "本当に落ち込んだ日の悲しさをいつしかネタにして話す時に",
+  "頭から食べるか尾から食べるかを知らなくてもいい会社の上司",
+  "ふるさとに電車が止まる白線がスタートラインになる四月の人",
+  "白線がゴールラインになる人にお疲れ様とは誰も言わない",
+  "目に見えない感情だって見たいから犬のしっぽが生えますように",
+  "せいにする人を選んで生きていこうあとは各々やっていこうね",
+  "両翼が焼かれてしまう平凡な女の子がメタ認知をした日",
+  "跳躍は祈りの形と重なってその羨望を氷の上で",
+  "狼は雄叫びを上げることもなく聞こえる拍手は雨音のよう",
+  "80年かけて酸素は人体に毒を与えるのかもしれなくて",
+  "感受性強い自分vs鈍感な世界で生きるのは恥ずかしいよ",
+  "バースデイ・ガールその願いとは幸せになることだったと思うよ",
+  "１２時間分のプレイリスト中２時間分しか流せなかった",
+  "混んでいるはずの道は空いていて決めていた言葉たちを言えない",
+  "腕に見るはんこ注射の接種跡あなたは神ではないのでしたね",
+  "感情のジャンクションにてまた今度会おうと言って別れたはずだ",
+  "飽きたくはないからどうか君たちが飢える獣でありますように",
+  "思い出して一番最初のこと忘れないで最後のソフト麺の味",
+  "安定と刺激の天秤フラフラと後ろに倒れて泣くやじろべえ",
+  "乗り過ごす人がホームでキレている田舎の駅でごめんと思った",
+  "シャーロック・ホームズこの世は謎のまま甘い話だけしてくれないか",
+  "ハロー・ワールド、手取りの話はやめにしてマッシュのジジイを想像してみて",
+];
+
+/* ---- 深夜の部(自販機限定) ---- */
+const TANKA_MIDNIGHT = [
+  "酒好きで家族思いで短歌書くゴギブリいたなら殺せるだろうか",
+  "スマホ教 教えはたった1つのみ 人と比較し ただ病みなさい",
+  "アフリカの子らの幸せボンボンのマッチングアプリにキレる怒り",
+  "ゴミ箱のティシュは宇宙お父さん何で私を殺害したの？",
+  "素晴らしい世界の見せる素晴らしい残酷さに打ちひしがれる夜",
+  "ホームから落ちた人だけに感じる夏をまとった鉄の陽炎",
+  "どうせなら宇宙に行きたい一心で飛び降りてみる天邪鬼だし",
+  "はチがつすすべテがこわれれてしまウ九月規律された生活",
+  "地獄 砂浜がずっと続いてて光はあちらに私はどちらに？",
+  "飛行機が落ちるお知らせイケメンは非常口のアイツの真似した",
+  "ケツ痒い痒いよ(なおこの文章はAIが考えたものです)",
+  "聖書の最後のページに挟まるラブホテルのレシートのその先の夜",
+  "ショウ・タッカーが最後に投げかけた言葉についての考察",
+  "功利主義者だから喜んで悪口を吐き出すといい、ハハ",
+  "電車内騒ぐ人達唇を突然奪って黙らせたいが",
+  "死も殺も伏字は悪意を背負ってて今日も世界を平和に保つ",
+  "公園でアリさんつぶしたママやパパにはナイショだよテディベアさん",
+  "ふつうに過ごせたら普通に生きれたらふつウにこワれルことができたラ",
+  "こんばんは今から会える？会いたいな手取り22万のぬくもり",
+  "私は国立理系院卒です迷えるチンポを探しています",
+  "つまらない奴のインスタつまらない10秒後にはまたつまらない",
+  "俺が死んでも墓に来ないでくれ代わりに窓から手を振って",
+  "caramel ribbon cursetard セブンを教えてくれたナンパ師",
+  "こめかみに左手の銃突きつけてイテテテ弾をぶっぱなしてく",
+  "諢帙＠縺?∪縺あなたにしか見えない言語で",
+  "ポケットモンスター生/死の死を選ぶまで僕は死なない",
+  "休日に国道沿いの山岡家曲がってみたら葬式会場",
+  "愛を焼くパン工房です真っ黒なやつは廃棄でもう売れないから",
+  "アルコール惰性で金を使うならベラジョン無料版でもやりな",
+  "殺人があったと知った殺人犯公衆電話で自宅にかける",
+  "死にたいと思うコンプレックスで死なないための復讐をする",
+  "生きているだけで偉いにムカついてそれは心に核があるから",
+  "添付した遺書に関して明日までにお目通しのほうお願いします",
+  "世の中は論理のようで感情で動く ほら嫌な奴が死んだ",
+  "目に見えないものは思い出せなくて同じ薬が付き合ったらしい",
+  "生足のお姉さんだと思ったらベージュのおじさんお前も愛す",
+  "魂をメルカリに出す「傷あり」でヴィンテージ物だから買って、ね",
+  "終電の床に転がるストロング余った分だけ楽になろうか",
+  "麻布台ヒルズの最上階を買い事故物件にして退去しよう",
+  "せイかつがざつになっテいく邏�秘､縺？菴¥邏�を除いて",
+  "母親を虐めた相手の坊ちゃんが二重整形をしたらしい、ハハ",
+  "あなたは119番通報を！あなたはシャーデンフロイデを捨て去ってください！",
+  "「左打ちしてください」と叱られる20歳を過ぎても怒られ慣れない",
+  "絶対に捕まえにくる不安からベトナムの香水は守れる？",
+  "死ぬ前に言い残すこと笑ってない自撮りは消しといてほしいかなとか",
+];
+
+/* 1回の散歩で街灯に灯す歌の数。数字にすると(例:12)その数だけランダムに選ばれ、
+   null にすると街灯の部すべてが灯ります。 */
+const PICK = null;
+/* 短歌の値段と、最初の所持金 */
+const PRICE = 100;
+const START_MONEY = 100;
+
+/* ============================================================ */
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function shuffle(a){
+  const b = a.slice();
+  for(let i=b.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [b[i],b[j]] = [b[j],b[i]];
+  }
+  return b;
+}
+const deck = shuffle(TANKA);
+const walkPoems = (PICK && deck.length > PICK) ? deck.slice(0, PICK) : deck.slice();
+const vendPool  = shuffle(TANKA_MIDNIGHT);   /* 自販機で買える「深夜の部」 */
+const N = walkPoems.length;
+
+/* ---- ワールド配置(街灯) ---- */
+const START_X = 950;
+const spots = [];
+let wxx = START_X;
+for(let i=0;i<N;i++){
+  spots.push({ x: wxx, poem: walkPoems[i], collected:false, el:null });
+  wxx += 740 + Math.random()*180;
+}
+const WORLD_END = wxx + 520;
+
+/* ---- 自販機の配置(最初に1台 + 街灯3本ごとに1台) ---- */
+const machines = [{ x: 620 }];
+for(let i=2;i<N-1;i+=3){
+  machines.push({ x: (spots[i].x + spots[i+1].x)/2 });
+}
+machines.forEach(m => { m.el = null; m.busy = false; m.bought = []; });
+
+/* ---- 電柱:構造物の中間に立てる ---- */
+const structures = [...spots.map(s=>s.x), ...machines.map(m=>m.x)].sort((a,b)=>a-b);
+const poles = [ structures[0] - 380 ];
+for(let i=0;i<structures.length-1;i++){
+  if(structures[i+1] - structures[i] > 300) poles.push((structures[i] + structures[i+1])/2);
+}
+poles.push(structures[structures.length-1] + 400);
+
+/* ---- 道の小銭 ---- */
+const coins = [];
+coins.push({ x: 400 }, { x: 760 + Math.random()*60 });
+for(let i=0;i<structures.length-1;i++){
+  if(Math.random() < 0.6 && structures[i+1] - structures[i] > 380){
+    coins.push({ x: structures[i] + 140 + Math.random() * (structures[i+1] - structures[i] - 280) });
+  }
+}
+coins.forEach(c => { c.got = false; c.el = null; });
+
+/* ---- DOM生成 ---- */
+const worldEl = document.getElementById("world");
+const kanji = ["一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十"];
+
+const lampSVG = `
+<svg class="fixture" width="90" height="230" viewBox="0 0 90 230" aria-hidden="true">
+  <defs><filter id="bl" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="13"/></filter></defs>
+  <ellipse class="glow" cx="58" cy="30" rx="30" ry="24" fill="#ffc47a" opacity=".5" filter="url(#bl)"/>
+  <rect x="24" y="18" width="7" height="212" rx="3" fill="#0c1122"/>
+  <path d="M27 22 Q27 12 40 12 L58 12" stroke="#0c1122" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <path d="M48 12 L68 12 L64 26 L52 26 Z" fill="#101731"/>
+  <ellipse class="light" cx="58" cy="26" rx="9" ry="4.5" fill="#ffc47a"/>
+</svg>`;
+
+/* 短歌を売る自販機 */
+const vendSVG = `
+<svg class="fixture" width="96" height="160" viewBox="0 0 96 160" aria-hidden="true">
+  <defs><filter id="bv" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="14"/></filter></defs>
+  <ellipse class="glow" cx="48" cy="72" rx="42" ry="48" fill="#e0a3c8" opacity=".38" filter="url(#bv)"/>
+  <rect x="16" y="14" width="64" height="140" rx="4" fill="#131a33"/>
+  <!-- 看板 -->
+  <rect x="22" y="20" width="52" height="14" rx="2" fill="#0d1328"/>
+  <text x="48" y="31" text-anchor="middle" font-size="8.5" fill="#ff9fb0" style="letter-spacing:.12em" font-family="serif">深夜の部</text>
+  <!-- ショーケース:小さな短冊が並ぶ -->
+  <rect class="light" x="22" y="38" width="42" height="60" rx="2" fill="#cfe6ff" opacity=".88"/>
+  <g class="light">
+    <rect x="26" y="43" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="29.5" y1="46" x2="29.5" y2="62" stroke="#8a8474" stroke-width="1"/>
+    <rect x="37" y="43" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="40.5" y1="46" x2="40.5" y2="62" stroke="#8a8474" stroke-width="1"/>
+    <rect x="48" y="43" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="51.5" y1="46" x2="51.5" y2="62" stroke="#8a8474" stroke-width="1"/>
+    <rect x="26" y="70" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="29.5" y1="73" x2="29.5" y2="89" stroke="#8a8474" stroke-width="1"/>
+    <rect x="37" y="70" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="40.5" y1="73" x2="40.5" y2="89" stroke="#8a8474" stroke-width="1"/>
+    <rect x="48" y="70" width="7" height="22" rx="1" fill="#f7f2e2"/><line x1="51.5" y1="73" x2="51.5" y2="89" stroke="#8a8474" stroke-width="1"/>
+  </g>
+  <!-- 値段と投入口 -->
+  <rect x="68" y="38" width="8" height="46" rx="2" fill="#0d1328"/>
+  <rect x="70.5" y="44" width="3" height="9" rx="1" fill="#2a3355"/>
+  <text x="48" y="112" text-anchor="middle" font-size="8.5" fill="#c9d4ee" font-family="serif">¥${100}</text>
+  <!-- 取り出し口 -->
+  <rect x="24" y="120" width="34" height="17" rx="2" fill="#0d1328"/>
+  <rect x="64" y="118" width="14" height="24" rx="2" fill="#0d1328"/>
+  <rect x="16" y="146" width="64" height="14" rx="2" fill="#0b0f22"/>
+</svg>`;
+
+/* 街灯 */
+spots.forEach((s, i) => {
+  const el = document.createElement("div");
+  el.className = "spot lamp";
+  el.style.left = s.x + "px";
+  el.innerHTML = lampSVG + `
+    <div class="tanzaku">${escapeHTML(s.poem)}<span class="no">その${kanji[i] || i+1}</span></div>`;
+  worldEl.appendChild(el);
+  s.el = el;
+});
+
+/* 自販機 */
+machines.forEach((m, i) => {
+  const el = document.createElement("div");
+  el.className = "spot vend";
+  el.style.left = m.x + "px";
+  el.innerHTML = vendSVG + `
+    <div class="tanzaku"></div>
+    <div class="can"></div>
+    <button class="buybtn">深夜の部 ¥${PRICE}</button>`;
+  worldEl.appendChild(el);
+  m.el = el;
+  m.tanzakuEl = el.querySelector(".tanzaku");
+  m.canEl = el.querySelector(".can");
+  m.btnEl = el.querySelector(".buybtn");
+  m.btnEl.addEventListener("click", () => buyTanka(m));
+});
+
+/* 小銭 */
+coins.forEach(c => {
+  const el = document.createElement("div");
+  el.className = "coin";
+  el.style.left = c.x + "px";
+  el.textContent = "¥";
+  worldEl.appendChild(el);
+  c.el = el;
+});
+
+/* 街のおわり */
+const endEl = document.createElement("div");
+endEl.className = "endsign";
+endEl.style.left = (WORLD_END - 160) + "px";
+endEl.textContent = "今日の散歩はここまで。また歩きにきてね。";
+worldEl.appendChild(endEl);
+
+/* ---- キャラクター(夜のさんぽ人) ---- */
+const charWrap = document.createElement("div");
+charWrap.id = "charWrap";
+charWrap.innerHTML = `
+<div id="charFlip">
+<svg id="chara" width="92" height="64" viewBox="0 0 92 64" aria-hidden="true">
+  <g id="fig">
+    <!-- しっぽ -->
+    <path id="tail" d="M20 34 Q6 30 8 16 Q9 11 13 12 Q14 24 24 28 Z" fill="#161b32"/>
+    <!-- 奥の脚 -->
+    <g id="legFF"><rect x="61" y="42" width="4.6" height="21" rx="2.2" fill="#12162a"/></g>
+    <g id="legFB"><rect x="27" y="42" width="4.6" height="21" rx="2.2" fill="#12162a"/></g>
+    <!-- 胴体 -->
+    <path d="M18 36 Q16 24 30 23 L60 23 Q72 23 74 32 Q74 44 62 46 L30 46 Q20 45 18 36 Z" fill="#1b2138"/>
+    <!-- 手前の脚 -->
+    <g id="legNF"><rect x="66" y="42" width="5" height="22" rx="2.4" fill="#1f2540"/></g>
+    <g id="legNB"><rect x="21" y="42" width="5" height="22" rx="2.4" fill="#1f2540"/></g>
+    <!-- マフラー -->
+    <path id="scarfTail" d="M62 30 Q52 36 50 44 Q50 47 53 46 Q60 40 64 34 Z" fill="#a55a46"/>
+    <path d="M56 25 Q64 21 70 25 L70 32 Q63 28 56 32 Z" fill="#b3654f"/>
+    <!-- 頭 -->
+    <circle cx="74" cy="20" r="12.5" fill="#1b2138"/>
+    <!-- 耳 -->
+    <path d="M62 14 L63 2 L72 8 Z" fill="#1b2138"/>
+    <path d="M76 7 L84 0 L86 12 Z" fill="#1b2138"/>
+    <path d="M64.5 11 L65 5.5 L70 8.5 Z" fill="#b3654f" opacity=".7"/>
+    <!-- 目・鼻・ひげ -->
+    <circle cx="79" cy="19" r="1.7" fill="#ece2c8"/>
+    <path d="M86.5 23 L90 24.5 L86.5 26 Z" fill="#ece2c8" opacity=".9"/>
+    <g stroke="#ece2c8" stroke-width="1" opacity=".5">
+      <line x1="85" y1="21.5" x2="92" y2="20"/>
+      <line x1="85" y1="25.5" x2="92" y2="26"/>
+    </g>
+  </g>
+</svg>
+</div>`;
+worldEl.appendChild(charWrap);
+
+const charFlip = document.getElementById("charFlip");
+const legNF = document.getElementById("legNF");
+const legNB = document.getElementById("legNB");
+const legFF = document.getElementById("legFF");
+const legFB = document.getElementById("legFB");
+const fig   = document.getElementById("fig");
+
+function escapeHTML(str){
+  return str.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+/* ---- 所持金・購入 ---- */
+let money = START_MONEY;
+const moneyEl = document.getElementById("money");
+function updateMoney(){ moneyEl.textContent = "¥" + money; }
+updateMoney();
+
+function refreshBuyButtons(){
+  machines.forEach(m => {
+    if(vendPool.length === 0){
+      m.btnEl.disabled = true;
+      m.btnEl.textContent = "うりきれ";
+    }else if(money < PRICE){
+      m.btnEl.disabled = true;
+      m.btnEl.textContent = "小銭がたりない";
+    }else if(!m.busy){
+      m.btnEl.disabled = false;
+      m.btnEl.textContent = `深夜の部 ¥${PRICE}`;
+    }
+  });
+}
+refreshBuyButtons();
+
+const boughtAll = [];
+const canColors = ["#c96a5a","#6a90c9","#c9a95a","#7fb08a","#a97fc0","#c07f9a"];
+
+function buyTanka(m){
+  if(m.busy || money < PRICE || vendPool.length === 0) return;
+  m.busy = true;
+  money -= PRICE;
+  updateMoney();
+  refreshBuyButtons();
+  m.btnEl.disabled = true;
+  m.el.classList.remove("sold");
+
+  sndCoinIn();
+  setTimeout(() => {
+    sndThunk();
+    m.canEl.style.background = canColors[Math.floor(Math.random()*canColors.length)];
+    m.canEl.classList.remove("fade");
+    m.canEl.classList.remove("drop");
+    void m.canEl.offsetWidth;   /* アニメ再発火 */
+    m.canEl.classList.add("drop");
+  }, 480);
+
+  setTimeout(() => {
+    const poem = vendPool.pop();
+    m.bought.push(poem);
+    boughtAll.push(poem);
+    m.tanzakuEl.innerHTML = escapeHTML(poem) + `<span class="no">深夜の部</span>`;
+    m.el.classList.add("sold");
+    m.canEl.classList.add("fade");
+    sndPluck();
+    m.busy = false;
+    refreshBuyButtons();
+  }, 1250);
+}
+
+/* ---- キャラ物理 / 入力 ---- */
+let charX = 260;
+let vel = 0, dir = 1, phase = 0;
+let cam = 0;
+const MAX_SPD = 340;
+const keys = {};
+let holdDir = 0;
+let moved = false;
+
+addEventListener("keydown", e => {
+  if(["ArrowRight","ArrowLeft","d","a"].includes(e.key)){ keys[e.key] = true; noteMove(); }
+  if(e.key === "Enter" || e.key === "ArrowUp"){
+    const m = machines.find(m => m.el.classList.contains("near"));
+    if(m) buyTanka(m);
+  }
+});
+addEventListener("keyup", e => { keys[e.key] = false; });
+
+addEventListener("wheel", e => {
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  vel += d * 3.2;
+  vel = Math.max(-MAX_SPD*1.4, Math.min(MAX_SPD*1.4, vel));
+  noteMove();
+}, { passive:true });
+
+addEventListener("pointerdown", e => {
+  if(e.target.closest(".btn") || e.target.closest(".buybtn") || e.target.closest("#book") || e.target.closest("#intro")) return;
+  holdDir = e.clientX < innerWidth/2 ? -1 : 1;
+  noteMove();
+});
+addEventListener("pointerup", () => holdDir = 0);
+addEventListener("pointercancel", () => holdDir = 0);
+
+const hintEl = document.getElementById("hint");
+function noteMove(){
+  if(!moved){ moved = true; hintEl.classList.add("gone"); }
+}
+
+/* ---- うたの帳 ---- */
+const bookBtn = document.getElementById("bookBtn");
+const bookEl  = document.getElementById("book");
+const shelfEl = document.getElementById("shelf");
+let collectedCount = 0;
+
+function updateCounter(){
+  const extra = boughtAll.length ? ` +${boughtAll.length}` : "";
+  bookBtn.textContent = `うたの帳 ${collectedCount} / ${N}${extra}`;
+}
+updateCounter();
+document.getElementById("introCount").textContent = `今夜の街灯には ${N} 首。`;
+
+bookBtn.addEventListener("click", () => {
+  shelfEl.innerHTML = "";
+  spots.forEach((s, i) => {
+    const d = document.createElement("div");
+    if(s.collected){
+      d.className = "strip";
+      d.innerHTML = escapeHTML(s.poem) + `<span class="no">その${kanji[i]||i+1}</span>`;
+    }else{
+      d.className = "strip blank";
+      d.textContent = "まだ みつけていない";
+    }
+    shelfEl.appendChild(d);
+  });
+  boughtAll.forEach(p => {
+    const d = document.createElement("div");
+    d.className = "strip bought";
+    d.innerHTML = escapeHTML(p) + `<span class="no">深夜の部</span>`;
+    shelfEl.appendChild(d);
+  });
+  bookEl.classList.add("open");
+});
+document.getElementById("closeBook").addEventListener("click", () => bookEl.classList.remove("open"));
+document.getElementById("homeBtn").addEventListener("click", () => { charX = 260; vel = 0; });
+
+/* ---- 入口 ---- */
+const introEl = document.getElementById("intro");
+document.getElementById("startBtn").addEventListener("click", () => introEl.classList.add("gone"));
+
+/* ---- 音(環境音・効果音 / BGM) ---- */
+let ac = null;
+let audioOn = false, bgmPlaying = false;
+let windGain = null, windBuilt = false, bellTimer = null;
+let bgmGain = null, bgmDelay = null, bgmTimer = null, melTimer = null, chordIdx = 0;
+let humOsc = null, humGain = null, humOn = false;
+
+const soundBtn = document.getElementById("soundBtn");
+const bgmBtn   = document.getElementById("bgmBtn");
+soundBtn.addEventListener("click", () => audioOn ? sfxOff() : sfxOn());
+bgmBtn.addEventListener("click", () => bgmPlaying ? bgmOff() : bgmStart());
+
+function ensureCtx(){
+  if(!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if(ac.state === "suspended") ac.resume();
+}
+function maybeSuspend(){
+  if(ac && !audioOn && !bgmPlaying) ac.suspend();
+}
+const midi2f = m => 440 * Math.pow(2, (m - 69) / 12);
+
+/* == 環境音(街のノイズ)＋効果音のスイッチ == */
+function sfxOn(){
+  try{
+    ensureCtx();
+    if(!windBuilt){
+      const len = ac.sampleRate * 3;
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for(let i=0;i<len;i++){
+        const w = Math.random()*2-1;
+        last = (last + 0.02*w) / 1.02;
+        d[i] = last * 3.2;
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const lp = ac.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 300;
+      windGain = ac.createGain();
+      windGain.gain.value = 0;
+      src.connect(lp).connect(windGain).connect(ac.destination);
+      src.start();
+      const lfo = ac.createOscillator();
+      const lfoG = ac.createGain();
+      lfo.frequency.value = 0.06; lfoG.gain.value = 0.018;
+      lfo.connect(lfoG).connect(windGain.gain);
+      lfo.start();
+      windBuilt = true;
+    }
+    windGain.gain.cancelScheduledValues(ac.currentTime);
+    windGain.gain.linearRampToValueAtTime(0.05, ac.currentTime + 2);
+    scheduleBell();
+    audioOn = true;
+    soundBtn.textContent = "音 ●";
+    soundBtn.setAttribute("aria-pressed","true");
+  }catch(e){}
+}
+function sfxOff(){
+  if(ac && windGain){
+    windGain.gain.cancelScheduledValues(ac.currentTime);
+    windGain.gain.linearRampToValueAtTime(0, ac.currentTime + 0.8);
+  }
+  clearTimeout(bellTimer);
+  stopHum();
+  audioOn = false;
+  soundBtn.textContent = "音 ○";
+  soundBtn.setAttribute("aria-pressed","false");
+  setTimeout(maybeSuspend, 1000);
+}
+
+/* == BGM(夜のローファイ:生成音楽) == */
+function bgmStart(){
+  try{
+    ensureCtx();
+    if(!bgmGain){
+      bgmGain = ac.createGain();
+      bgmGain.gain.value = 0;
+      bgmGain.connect(ac.destination);
+      /* メロディの残響(やまびこ) */
+      bgmDelay = ac.createDelay(1.0);
+      bgmDelay.delayTime.value = 0.38;
+      const fb = ac.createGain(); fb.gain.value = 0.3;
+      bgmDelay.connect(fb).connect(bgmDelay);
+      bgmDelay.connect(bgmGain);
+    }
+    bgmGain.gain.cancelScheduledValues(ac.currentTime);
+    bgmGain.gain.linearRampToValueAtTime(0.9, ac.currentTime + 2.5);
+    bgmPlaying = true;
+    chordStep();
+    melodyStep();
+    bgmBtn.textContent = "曲 ●";
+    bgmBtn.setAttribute("aria-pressed","true");
+  }catch(e){}
+}
+function bgmOff(){
+  bgmPlaying = false;
+  clearTimeout(bgmTimer);
+  clearTimeout(melTimer);
+  if(ac && bgmGain){
+    bgmGain.gain.cancelScheduledValues(ac.currentTime);
+    bgmGain.gain.linearRampToValueAtTime(0, ac.currentTime + 1.6);
+  }
+  bgmBtn.textContent = "曲 ○";
+  bgmBtn.setAttribute("aria-pressed","false");
+  setTimeout(maybeSuspend, 1800);
+}
+/* 夜のコード進行:Fmaj7 → Em7 → Dm7 → Cmaj7 */
+const CHORDS = [
+  [41, 45, 48, 52],
+  [40, 43, 47, 50],
+  [38, 41, 45, 48],
+  [36, 40, 43, 47],
+];
+function chordStep(){
+  if(!bgmPlaying) return;
+  const notes = CHORDS[chordIdx % CHORDS.length];
+  chordIdx++;
+  const t = ac.currentTime;
+  notes.forEach(n => {
+    const o = ac.createOscillator();
+    o.type = "triangle";
+    o.frequency.value = midi2f(n) * (1 + (Math.random()-0.5)*0.002);
+    const lp = ac.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = 720;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.02, t + 2.6);
+    g.gain.setValueAtTime(0.02, t + 5.6);
+    g.gain.linearRampToValueAtTime(0, t + 9);
+    o.connect(lp).connect(g).connect(bgmGain);
+    o.start(t); o.stop(t + 9.2);
+  });
+  bgmTimer = setTimeout(chordStep, 8000);
+}
+/* まばらなメロディ(ペンタトニック) */
+const PENTA = [69, 72, 74, 76, 79, 81];
+function melodyStep(){
+  if(!bgmPlaying) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator();
+  o.type = "sine";
+  o.frequency.value = midi2f(PENTA[Math.floor(Math.random()*PENTA.length)]);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.03, t + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+  o.connect(g);
+  g.connect(bgmGain);
+  g.connect(bgmDelay);
+  o.start(t); o.stop(t + 2.8);
+  melTimer = setTimeout(melodyStep, 2600 + Math.random()*4600);
+}
+function scheduleBell(){
+  bellTimer = setTimeout(() => { if(audioOn){ bell(); scheduleBell(); } }, 7000 + Math.random()*10000);
+}
+function bell(){
+  if(!ac) return;
+  const t = ac.currentTime;
+  [1244, 1661].forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine";
+    o.frequency.value = f * (1 + (Math.random()-0.5)*0.004);
+    g.gain.setValueAtTime(0.032 - i*0.011, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    o.connect(g).connect(ac.destination);
+    o.start(t); o.stop(t + 2.8);
+  });
+}
+function sndPluck(){
+  if(!ac || !audioOn) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "triangle"; o.frequency.value = 659;
+  g.gain.setValueAtTime(0.05, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + 0.7);
+}
+/* 小銭を入れる:チャリ、チャリン */
+function sndCoinIn(){
+  if(!ac || !audioOn) return;
+  [0, 0.14].forEach(dt => {
+    const t = ac.currentTime + dt;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.value = 2300 + Math.random()*600;
+    g.gain.setValueAtTime(0.04, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(ac.destination);
+    o.start(t); o.stop(t + 0.15);
+  });
+}
+/* 缶が落ちる:ガコン */
+function sndThunk(){
+  if(!ac || !audioOn) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(120, t);
+  o.frequency.exponentialRampToValueAtTime(58, t + 0.16);
+  g.gain.setValueAtTime(0.09, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + 0.3);
+  /* ノイズのガチャ感 */
+  const nb = ac.createBuffer(1, ac.sampleRate * 0.08, ac.sampleRate);
+  const nd = nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++) nd[i] = (Math.random()*2-1) * (1 - i/nd.length);
+  const ns = ac.createBufferSource();
+  ns.buffer = nb;
+  const nf = ac.createBiquadFilter();
+  nf.type = "lowpass"; nf.frequency.value = 900;
+  const ng = ac.createGain(); ng.gain.value = 0.05;
+  ns.connect(nf).connect(ng).connect(ac.destination);
+  ns.start(t);
+}
+/* 小銭を拾う:チャリン */
+function sndChari(){
+  if(!ac || !audioOn) return;
+  const t = ac.currentTime;
+  [2900, 3600].forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.035 - i*0.012, t + i*0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25 + i*0.03);
+    o.connect(g).connect(ac.destination);
+    o.start(t + i*0.03); o.stop(t + 0.35);
+  });
+}
+/* 終電が通る:遠いゴォー＋ガタンゴトンのゆらぎ */
+function sndTrain(dur){
+  if(!ac || !audioOn) return;
+  const t = ac.currentTime;
+  const len = Math.ceil(ac.sampleRate * 1);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  const src = ac.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const bp = ac.createBiquadFilter();
+  bp.type = "bandpass"; bp.frequency.value = 340; bp.Q.value = 0.6;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.035, t + dur*0.35);
+  g.gain.linearRampToValueAtTime(0.028, t + dur*0.7);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  const lfo = ac.createOscillator(), lg = ac.createGain();
+  lfo.type = "square"; lfo.frequency.value = 2.4;
+  lg.gain.value = 0.012;
+  lfo.connect(lg).connect(g.gain);
+  src.connect(bp).connect(g).connect(ac.destination);
+  src.start(t); lfo.start(t);
+  src.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+}
+/* 自販機のそばの低いうなり */
+function startHum(){
+  if(!ac || !audioOn || humOn) return;
+  humOsc = ac.createOscillator();
+  humOsc.type = "sawtooth";
+  humOsc.frequency.value = 50;
+  const lp = ac.createBiquadFilter();
+  lp.type = "lowpass"; lp.frequency.value = 210;
+  humGain = ac.createGain();
+  humGain.gain.setValueAtTime(0, ac.currentTime);
+  humGain.gain.linearRampToValueAtTime(0.013, ac.currentTime + 0.8);
+  humOsc.connect(lp).connect(humGain).connect(ac.destination);
+  humOsc.start();
+  humOn = true;
+}
+function stopHum(){
+  if(!humOn || !ac) return;
+  const o = humOsc, g = humGain;
+  g.gain.cancelScheduledValues(ac.currentTime);
+  g.gain.linearRampToValueAtTime(0, ac.currentTime + 0.6);
+  o.stop(ac.currentTime + 0.7);
+  humOn = false; humOsc = null; humGain = null;
+}
+
+/* ---- キャンバス背景(夜の街) ---- */
+const cv = document.getElementById("scene");
+const cx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+function hash(n){
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+const stars = [];
+for(let i=0;i<90;i++){
+  stars.push({
+    x: Math.random() * (innerWidth + WORLD_END * 0.05 + 400),
+    y: Math.random() * innerHeight * 0.45,
+    r: 0.4 + Math.random() * 1.1,
+    ph: Math.random() * Math.PI * 2,
+    sp: 0.4 + Math.random() * 1.2,
+  });
+}
+const motes = [];
+for(let i=0;i<16;i++){
+  motes.push({
+    x: 300 + Math.random() * WORLD_END,
+    y: 0.5 + Math.random() * 0.32,
+    ph: Math.random() * Math.PI * 2,
+    sp: 0.25 + Math.random() * 0.6,
+    amp: 8 + Math.random() * 20,
+    warm: Math.random() > 0.4,
+  });
+}
+const train = { active:false, x:0, dir:1, speed:0, timer:6 };
+
+/* 猫の足あと */
+const paws = [];
+let lastPawX = 260, pawSide = false;
+const PAW_LIFE = 7;   /* 足あとが消えるまでの秒数 */
+
+function drawBuildings(camX, factor, slot, horizonY, maxH, color, litAlpha, seed){
+  const first = Math.floor((camX * factor - 100) / slot);
+  const last  = Math.floor((camX * factor + W + 100) / slot);
+  for(let i=first; i<=last; i++){
+    const h1 = hash(i * 7.31 + seed);
+    if(h1 < 0.12) continue;
+    const bw = slot * (0.6 + hash(i*3.7+seed) * 0.32);
+    const bh = maxH * (0.35 + h1 * 0.65);
+    const sx = i * slot - camX * factor + (slot - bw) / 2;
+    const by = horizonY - bh;
+    cx.fillStyle = color;
+    cx.fillRect(sx, by, bw, bh);
+    const cols = Math.max(2, Math.floor(bw / 16));
+    const rows = Math.max(2, Math.floor(bh / 15));
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        const hv = hash(i * 91.7 + r * 13.3 + c * 5.1 + seed);
+        if(hv > 0.78){
+          cx.fillStyle = hv > 0.9
+            ? `rgba(255,196,122,${litAlpha})`
+            : `rgba(160,190,240,${litAlpha * 0.8})`;
+          cx.fillRect(sx + 4 + c * (bw-8)/cols, by + 5 + r * (bh-8)/rows, 3.4, 4.6);
+        }
+      }
+    }
+    if(h1 > 0.82){
+      const blink = 0.25 + 0.75 * Math.max(0, Math.sin(performance.now()/1000 * 1.6 + i));
+      cx.fillStyle = `rgba(255,90,80,${blink * 0.8})`;
+      cx.beginPath(); cx.arc(sx + bw/2, by - 4, 1.8, 0, 7); cx.fill();
+      cx.strokeStyle = "rgba(20,26,44,.9)";
+      cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(sx + bw/2, by); cx.lineTo(sx + bw/2, by - 4); cx.stroke();
+    }
+  }
+}
+
+let t0 = performance.now();
+function frame(now){
+  const dt = Math.min((now - t0) / 1000, 0.05);
+  t0 = now;
+  const t = now / 1000;
+
+  /* ---- キャラ移動 ---- */
+  let input = 0;
+  if(keys["ArrowRight"] || keys["d"]) input += 1;
+  if(keys["ArrowLeft"]  || keys["a"]) input -= 1;
+  if(!input) input = holdDir;
+
+  vel += (input * MAX_SPD - vel) * Math.min(1, dt * (input ? 7 : 5));
+  if(!input && Math.abs(vel) < 4) vel = 0;
+  charX += vel * dt;
+  charX = Math.max(90, Math.min(charX, WORLD_END - 110));
+
+  if(Math.abs(vel) > 8) dir = vel > 0 ? 1 : -1;
+  charFlip.style.transform = `scaleX(${dir})`;
+
+  const walking = Math.abs(vel) > 25;
+  if(walking && !reduceMotion){
+    phase += dt * Math.abs(vel) * 0.032;
+    const leg = Math.sin(phase) * 24;
+    legNF.style.transform = `rotate(${leg}deg)`;
+    legFB.style.transform = `rotate(${leg}deg)`;
+    legFF.style.transform = `rotate(${-leg}deg)`;
+    legNB.style.transform = `rotate(${-leg}deg)`;
+    fig.style.transform   = `translateY(${-Math.abs(Math.sin(phase)) * 2}px)`;
+  }else{
+    const breathe = reduceMotion ? 0 : Math.sin(t * 1.4) * 0.7;
+    legNF.style.transform = "rotate(0deg)";
+    legFB.style.transform = "rotate(0deg)";
+    legFF.style.transform = "rotate(0deg)";
+    legNB.style.transform = "rotate(0deg)";
+    fig.style.transform   = `translateY(${breathe}px)`;
+  }
+
+  /* 足あとを落とす */
+  if(walking && Math.abs(charX - lastPawX) >= 27){
+    paws.push({ x: charX - dir * 10, side: pawSide, dir, t: performance.now() });
+    pawSide = !pawSide;
+    lastPawX = charX;
+    if(paws.length > 80) paws.shift();
+  }
+
+  const camTarget = Math.max(0, Math.min(charX - W/2, WORLD_END - W));
+  cam += (camTarget - cam) * Math.min(1, dt * 5);
+
+  charWrap.style.transform = `translate3d(${charX - 46}px,0,0)`;
+  worldEl.style.transform  = `translate3d(${-cam}px,0,0)`;
+
+  /* 近接:街灯 */
+  for(const s of spots){
+    const near = Math.abs(s.x - charX) < 210;
+    if(near && !s.el.classList.contains("near")){
+      s.el.classList.add("near");
+      if(!s.collected){
+        s.collected = true;
+        collectedCount++;
+        updateCounter();
+        sndPluck();
+      }
+    }else if(!near && s.el.classList.contains("near")){
+      s.el.classList.remove("near");
+    }
+  }
+  /* 近接:自販機 */
+  for(const m of machines){
+    const near = Math.abs(m.x - charX) < 190;
+    m.el.classList.toggle("near", near);
+  }
+  /* 自販機のうなり */
+  const anyVendNear = machines.some(m => m.el.classList.contains("near"));
+  if(anyVendNear && audioOn && !humOn) startHum();
+  else if(humOn && (!anyVendNear || !audioOn)) stopHum();
+  /* 小銭を拾う */
+  for(const c of coins){
+    if(c.got) continue;
+    if(Math.abs(c.x - charX) < 42){
+      c.got = true;
+      c.el.classList.add("got");
+      money += 100;
+      updateMoney();
+      refreshBuyButtons();
+      sndChari();
+      setTimeout(() => c.el.remove(), 600);
+    }
+  }
+
+  /* ---- 描画 ---- */
+  const g = cx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0a0d1d");
+  g.addColorStop(0.5, "#141a33");
+  g.addColorStop(0.72, "#252a4d");
+  g.addColorStop(1, "#191f3a");
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, W, H);
+
+  const cityGlow = cx.createLinearGradient(0, H*0.42, 0, H*0.74);
+  cityGlow.addColorStop(0, "rgba(214,140,110,0)");
+  cityGlow.addColorStop(1, "rgba(214,140,110,.12)");
+  cx.fillStyle = cityGlow;
+  cx.fillRect(0, H*0.42, W, H*0.32);
+
+  for(const st of stars){
+    const sx = st.x - cam * 0.05;
+    if(sx < -10 || sx > W + 10) continue;
+    const tw = reduceMotion ? 0.7 : 0.5 + 0.3 * Math.sin(t * st.sp + st.ph);
+    cx.globalAlpha = tw * 0.7;
+    cx.fillStyle = "#dfe6f7";
+    cx.beginPath(); cx.arc(sx, st.y, st.r, 0, 7); cx.fill();
+  }
+  cx.globalAlpha = 1;
+
+  const mx = W * 0.72 - cam * 0.02;
+  const my = H * 0.17;
+  const mr = Math.min(W, H) * 0.05 + 16;
+  const halo = cx.createRadialGradient(mx, my, mr*0.5, mx, my, mr*3.2);
+  halo.addColorStop(0, "rgba(242,233,207,.3)");
+  halo.addColorStop(1, "rgba(242,233,207,0)");
+  cx.fillStyle = halo;
+  cx.fillRect(mx - mr*3.2, my - mr*3.2, mr*6.4, mr*6.4);
+  cx.fillStyle = "#f2e9cf";
+  cx.beginPath(); cx.arc(mx, my, mr, 0, 7); cx.fill();
+  cx.fillStyle = "rgba(190,182,158,.35)";
+  cx.beginPath(); cx.arc(mx - mr*0.3, my - mr*0.15, mr*0.16, 0, 7); cx.fill();
+  cx.beginPath(); cx.arc(mx + mr*0.25, my + mr*0.3, mr*0.11, 0, 7); cx.fill();
+
+  drawBuildings(cam, 0.16, 92,  H*0.70, H*0.30, "#121831", 0.4, 11.3);
+  drawBuildings(cam, 0.38, 150, H*0.795, H*0.34, "#0d1226", 0.5, 47.7);
+
+  /* 終電 */
+  train.timer -= dt;
+  if(!train.active && train.timer <= 0){
+    train.active = true;
+    train.dir = Math.random() > 0.5 ? 1 : -1;
+    train.speed = 480 + Math.random() * 220;
+    train.x = train.dir > 0 ? -460 : W + 460;
+    sndTrain((W + 1400) / train.speed);
+  }
+  if(train.active){
+    train.x += train.dir * train.speed * dt;
+    const ty = H * 0.775;
+    for(let c=0;c<6;c++){
+      const cxr = train.x + c * 74 * -train.dir;
+      cx.fillStyle = "#0c1226";
+      cx.fillRect(cxr, ty - 16, 68, 16);
+      for(let wI=0;wI<4;wI++){
+        cx.fillStyle = "rgba(190,215,255,.75)";
+        cx.fillRect(cxr + 6 + wI * 16, ty - 12, 10, 7);
+      }
+    }
+    cx.fillStyle = "rgba(255,240,200,.8)";
+    cx.beginPath(); cx.arc(train.dir > 0 ? train.x + 66 : train.x + 2, ty - 8, 2.4, 0, 7); cx.fill();
+    if(train.x < -600 || train.x > W + 6*74 + 600){
+      train.active = false;
+      train.timer = 14 + Math.random() * 20;
+    }
+  }
+
+  /* 舗道 */
+  const groundY = H * 0.805;
+  cx.fillStyle = "#0d1020";
+  cx.fillRect(0, groundY, W, H - groundY);
+  cx.fillStyle = "rgba(230,235,250,.06)";
+  cx.fillRect(0, groundY, W, 2);
+  cx.strokeStyle = "rgba(255,255,255,.03)";
+  cx.lineWidth = 1.5;
+  cx.beginPath();
+  const seam = 110;
+  const firstSeam = Math.floor((cam - 50) / seam);
+  const lastSeam  = Math.floor((cam + W + 50) / seam);
+  for(let i=firstSeam;i<=lastSeam;i++){
+    const sx = i * seam - cam;
+    cx.moveTo(sx, groundY + 4);
+    cx.lineTo(sx - 16, H);
+  }
+  cx.stroke();
+
+  /* 猫の足あと(すこしずつ消える) */
+  const nowMs = performance.now();
+  while(paws.length && (nowMs - paws[0].t)/1000 > PAW_LIFE) paws.shift();
+  for(const p of paws){
+    const age = (nowMs - p.t)/1000;
+    const sx = p.x - cam;
+    if(sx < -20 || sx > W + 20) continue;
+    const a = 0.22 * (1 - age/PAW_LIFE);
+    const py = groundY + (p.side ? 8 : 13);
+    cx.fillStyle = `rgba(196,206,235,${a})`;
+    /* 肉球のパッド */
+    cx.beginPath();
+    cx.ellipse(sx, py, 2.4, 1.9, 0, 0, 7);
+    cx.fill();
+    /* 指球3つ(進行方向側) */
+    const tx = sx + p.dir * 3.4;
+    for(const [ox, oy] of [[-0.5,-2.1],[0.4,0],[-0.5,2.1]]){
+      cx.beginPath();
+      cx.arc(tx + ox * p.dir, py + oy, 1.02, 0, 7);
+      cx.fill();
+    }
+  }
+
+  /* 電柱と電線 */
+  const topY = groundY - H * 0.47;
+  const visPoles = [];
+  for(const px of poles){
+    const sx = px - cam;
+    if(sx > -700 && sx < W + 700) visPoles.push(sx);
+  }
+  cx.lineWidth = 1.1;
+  cx.strokeStyle = "rgba(18,24,44,.95)";
+  for(let i=0;i<visPoles.length-1;i++){
+    const x1 = visPoles[i], x2 = visPoles[i+1];
+    const sag = Math.min(34, (x2 - x1) * 0.05);
+    for(let wr=0;wr<3;wr++){
+      const y = topY + 10 + wr * 15;
+      cx.beginPath();
+      cx.moveTo(x1, y);
+      cx.quadraticCurveTo((x1+x2)/2, y + sag, x2, y);
+      cx.stroke();
+    }
+  }
+  for(const sx of visPoles){
+    if(sx < -60 || sx > W + 60) continue;
+    cx.fillStyle = "#0b0f1f";
+    cx.fillRect(sx - 3, topY, 6, groundY - topY);
+    cx.fillRect(sx - 24, topY + 6, 48, 4);
+    cx.fillRect(sx - 18, topY + 22, 36, 4);
+    cx.fillStyle = "#151b36";
+    cx.fillRect(sx - 22, topY + 2, 4, 5);
+    cx.fillRect(sx + 18, topY + 2, 4, 5);
+  }
+
+  /* 夜の光の粒 */
+  for(const f of motes){
+    const fx = f.x - cam * 0.92;
+    if(fx < -30 || fx > W + 30) continue;
+    const fy = H * f.y + Math.sin(t * f.sp + f.ph) * f.amp;
+    const fxx = fx + Math.cos(t * f.sp * 0.7 + f.ph) * f.amp * 0.6;
+    const a = 0.25 + 0.45 * Math.max(0, Math.sin(t * 1.2 + f.ph * 3));
+    const col = f.warm ? "255,215,150" : "170,200,255";
+    const fg = cx.createRadialGradient(fxx, fy, 0, fxx, fy, 8);
+    fg.addColorStop(0, `rgba(${col},${a})`);
+    fg.addColorStop(1, `rgba(${col},0)`);
+    cx.fillStyle = fg;
+    cx.fillRect(fxx - 8, fy - 8, 16, 16);
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
